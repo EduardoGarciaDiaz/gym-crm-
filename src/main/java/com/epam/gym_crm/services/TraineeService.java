@@ -2,27 +2,52 @@ package com.epam.gym_crm.services;
 
 import com.epam.gym_crm.dtos.TraineeDTO;
 import com.epam.gym_crm.entities.Trainee;
-import com.epam.gym_crm.repositories.TraineeRepository;
+import com.epam.gym_crm.entities.Trainer;
+import com.epam.gym_crm.mappers.TraineeMapper;
+import com.epam.gym_crm.repositories.ITraineeRepository;
+import com.epam.gym_crm.repositories.ITrainerRepository;
+import com.epam.gym_crm.repositories.IUserRepository;
 import com.epam.gym_crm.utils.CredentialsGenerator;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
 @Service
+@Validated
+@Transactional
 public class TraineeService {
 
     private static final Logger log = LoggerFactory.getLogger(TraineeService.class);
 
-    private TraineeRepository traineeRepository;
+    private ITraineeRepository traineeRepository;
+    private ITrainerRepository trainerRepository;
+    private IUserRepository userRepository;
     private CredentialsGenerator credentialsGenerator;
+    private TraineeMapper traineeMapper;
 
     @Autowired
-    public void setTraineeRepository(TraineeRepository traineeRepository) {
+    public void setTraineeRepository(ITraineeRepository traineeRepository) {
         this.traineeRepository = traineeRepository;
+    }
+
+    @Autowired
+    public void setTrainerRepository(ITrainerRepository trainerRepository) {
+        this.trainerRepository = trainerRepository;
+    }
+
+    @Autowired
+    public void setUserRepository(IUserRepository userRepository) {
+        this.userRepository = userRepository;
     }
 
     @Autowired
@@ -30,64 +55,98 @@ public class TraineeService {
         this.credentialsGenerator = credentialsGenerator;
     }
 
-    public Trainee createTrainee(TraineeDTO trainee) {
-        String firstName = trainee.getFirstName();
-        String lastName = trainee.getLastName();
-        boolean isActive = true;
-        log.info("Creating trainee {} {}", firstName, lastName);
+    @Autowired
+    public void setTraineeMapper(TraineeMapper traineeMapper) {
+        this.traineeMapper = traineeMapper;
+    }
 
-        Trainee newTrainee = new Trainee();
-        newTrainee.setFirstName(firstName);
-        newTrainee.setLastName(lastName);
-        newTrainee.setUsername(credentialsGenerator.generateUsername(firstName, lastName, traineeRepository::existsByUsername));
+    public Trainee createTrainee(@NotNull @Valid TraineeDTO traineeDTO) {
+        String firstName = traineeDTO.getFirstName();
+        String lastName = traineeDTO.getLastName();
+        String username = credentialsGenerator.generateUsername(
+                firstName,
+                lastName,
+                userRepository::existsByUsername
+        );
+
+        Trainee newTrainee = traineeMapper.dtoToTrainee(traineeDTO);
+        newTrainee.setUsername(username);
         newTrainee.setPassword(credentialsGenerator.generatePassword());
-        newTrainee.setIsActive(isActive);
-        newTrainee.setDateOfBirth(trainee.getDateOfBirth());
-        newTrainee.setAddress(trainee.getAddress());
-        log.debug("Credentials generated for trainee, username={}", newTrainee.getUsername());
+        newTrainee.setIsActive(true);
 
-        newTrainee = traineeRepository.saveTrainee(newTrainee);
-        log.info("Trainee created with id={} and username={}", newTrainee.getUserId(), newTrainee.getUsername());
+        newTrainee = traineeRepository.save(newTrainee);
+        log.info("Trainee created with id={} and username={}", newTrainee.getId(), newTrainee.getUsername());
         return newTrainee;
+        //TODO: Return a response DTO
     }
 
-    public boolean deleteTrainee(Long traineeId) {
-        log.info("Deleting trainee with id={}", traineeId);
-        boolean isDeleted = traineeRepository.deleteTraineeById(traineeId);
 
-        if (isDeleted) {
-            log.info("Trainee with id={} deleted", traineeId);
-        } else {
-            log.warn("Trainee with id={} not found, nothing deleted", traineeId);
+    public boolean deleteTraineeByUsername(String username) {
+        log.info("Deleting trainee with username={}", username);
+        long deleted = traineeRepository.deleteByUsername(username);
+
+        if (deleted > 0) {
+            log.info("Trainee with username={} deleted along with their trainings", username);
+            return true;
         }
-        return isDeleted;
+        log.warn("Trainee with username={} not found, nothing deleted", username);
+        return false;
     }
 
-    public Trainee updateTrainee(Long id, TraineeDTO traineeDTO) {
-        log.info("Updating trainee with id={}", id);
-        Trainee trainee = traineeRepository.findTraineeById(id)
-                .orElseThrow(() -> {
-                    log.warn("Cannot update: trainee with id={} not found", id);
-                    return new NoSuchElementException("Trainee not found: " + id);
-                });
+    public Trainee updateTrainee(@NotBlank String username, @NotNull @Valid TraineeDTO traineeDTO) {
+        log.info("Updating trainee {}", username);
 
-        trainee.setFirstName(traineeDTO.getFirstName());
-        trainee.setLastName(traineeDTO.getLastName());
-        trainee.setDateOfBirth(traineeDTO.getDateOfBirth());
-        trainee.setAddress(traineeDTO.getAddress());
+        Trainee trainee = findOrThrow(username);
 
-        Trainee updated = traineeRepository.saveTrainee(trainee);
-        log.info("Trainee with id={} updated", id);
+        traineeMapper.updateTraineeFromDTO(traineeDTO, trainee);
+
+        Trainee updated = traineeRepository.save(trainee);
+        log.info("Trainee {} updated", username);
         return updated;
     }
 
-    public Optional<Trainee> getTraineeById(Long id) {
-        log.debug("Looking up trainee with id={}", id);
-        Optional<Trainee> trainee = traineeRepository.findTraineeById(id);
+    @Transactional(readOnly = true)
+    public Optional<Trainee> getTraineeByUsername(String username) {
+        log.debug("Looking up trainee with username={}", username);
+        return traineeRepository.findByUsername(username);
+    }
 
-        if (trainee.isEmpty()) {
-            log.debug("Trainee with id={} not found", id);
+    public boolean changePassword(@NotBlank String username,
+                                  @NotBlank String oldPassword,
+                                  @NotBlank String newPassword) {
+        Trainee trainee = findOrThrow(username);
+
+        if (!trainee.getPassword().equals(oldPassword)) {
+            log.warn("Password change rejected for trainee {}: wrong current password", username);
+            return false;
         }
-        return trainee;
+
+        trainee.setPassword(newPassword);
+        log.info("Password changed for trainee {}", username);
+        return true;
+    }
+
+    public boolean toggleStatus(@NotBlank String username) {
+        Trainee trainee = findOrThrow(username);
+
+        trainee.setIsActive(!trainee.getIsActive());
+        log.info("Trainee {} is now {}", username, trainee.getIsActive() ? "active" : "inactive");
+        return trainee.getIsActive();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Trainer> getUnassignedTrainers(@NotBlank String username) {
+        findOrThrow(username);
+        List<Trainer> trainers = trainerRepository.findActiveNotAssignedToTrainee(username);
+        log.debug("Trainee {} has {} unassigned active trainers", username, trainers.size());
+        return trainers;
+    }
+
+    private Trainee findOrThrow(String username) {
+        return traineeRepository.findByUsername(username)
+                .orElseThrow(() -> {
+                    log.warn("Trainee with username={} not found", username);
+                    return new NoSuchElementException("Trainee not found: " + username);
+                });
     }
 }
