@@ -1,8 +1,8 @@
 package com.epam.gym_crm.services;
 
+import com.epam.gym_crm.dtos.CreateTrainingRequest;
 import com.epam.gym_crm.dtos.TraineeTrainingCriteria;
 import com.epam.gym_crm.dtos.TrainerTrainingCriteria;
-import com.epam.gym_crm.dtos.TrainingDTO;
 import com.epam.gym_crm.entities.Trainee;
 import com.epam.gym_crm.entities.Trainer;
 import com.epam.gym_crm.entities.Training;
@@ -44,8 +44,8 @@ class TrainingServiceTest {
     private ITrainingTypeRepository trainingTypeRepository;
 
     private TrainingService service;
-    private final TrainingDTO dto =
-            new TrainingDTO(1L, 2L, "Morning Yoga", "Yoga", LocalDate.of(2026, 12, 1), 60);
+    private final CreateTrainingRequest request =
+            new CreateTrainingRequest("John.Smith", "Ana.Torres", "Morning Yoga", LocalDate.of(2026, 12, 1), 60);
 
     @BeforeEach
     void setUp() {
@@ -57,16 +57,16 @@ class TrainingServiceTest {
     }
 
     @Test
-    void createTraining_allReferencesExist_buildsAndSavesTraining() {
+    void createTraining_allReferencesExist_usesTrainerSpecializationAsType() {
         Trainee trainee = new Trainee();
         Trainer trainer = new Trainer();
         TrainingType yoga = new TrainingType("Yoga");
-        when(traineeRepository.findById(1L)).thenReturn(Optional.of(trainee));
-        when(trainerRepository.findById(2L)).thenReturn(Optional.of(trainer));
-        when(trainingTypeRepository.findByNameIgnoreCase("Yoga")).thenReturn(Optional.of(yoga));
+        trainer.setSpecialization(yoga);
+        when(traineeRepository.findByUsername("John.Smith")).thenReturn(Optional.of(trainee));
+        when(trainerRepository.findByUsername("Ana.Torres")).thenReturn(Optional.of(trainer));
         when(trainingRepository.save(any(Training.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Training created = service.createTraining(dto);
+        Training created = service.createTraining(request);
 
         assertThat(created.getTrainee()).isSameAs(trainee);
         assertThat(created.getTrainer()).isSameAs(trainer);
@@ -78,29 +78,39 @@ class TrainingServiceTest {
 
     @Test
     void createTraining_unknownTrainee_throwsAndDoesNotSave() {
-        when(traineeRepository.findById(1L)).thenReturn(Optional.empty());
+        when(traineeRepository.findByUsername("John.Smith")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.createTraining(dto)).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> service.createTraining(request)).isInstanceOf(NoSuchElementException.class);
         verify(trainingRepository, never()).save(any());
     }
 
     @Test
     void createTraining_unknownTrainer_throws() {
-        when(traineeRepository.findById(1L)).thenReturn(Optional.of(new Trainee()));
-        when(trainerRepository.findById(2L)).thenReturn(Optional.empty());
+        when(traineeRepository.findByUsername("John.Smith")).thenReturn(Optional.of(new Trainee()));
+        when(trainerRepository.findByUsername("Ana.Torres")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.createTraining(dto)).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> service.createTraining(request)).isInstanceOf(NoSuchElementException.class);
         verify(trainingRepository, never()).save(any());
     }
 
     @Test
-    void createTraining_unknownType_throws() {
-        when(traineeRepository.findById(1L)).thenReturn(Optional.of(new Trainee()));
-        when(trainerRepository.findById(2L)).thenReturn(Optional.of(new Trainer()));
-        when(trainingTypeRepository.findByNameIgnoreCase("Yoga")).thenReturn(Optional.empty());
+    void createTraining_trainerWithoutSpecialization_throws() {
+        when(traineeRepository.findByUsername("John.Smith")).thenReturn(Optional.of(new Trainee()));
+        when(trainerRepository.findByUsername("Ana.Torres")).thenReturn(Optional.of(new Trainer()));
 
-        assertThatThrownBy(() -> service.createTraining(dto)).isInstanceOf(NoSuchElementException.class);
+        assertThatThrownBy(() -> service.createTraining(request)).isInstanceOf(NoSuchElementException.class);
         verify(trainingRepository, never()).save(any());
+    }
+
+    @Test
+    void getTrainingTypes_returnsAllOrderedById() {
+        TrainingType first = new TrainingType("Fitness");
+        first.setId(1L);
+        TrainingType second = new TrainingType("Yoga");
+        second.setId(2L);
+        when(trainingTypeRepository.findAll()).thenReturn(List.of(second, first));
+
+        assertThat(service.getTrainingTypes()).containsExactly(first, second);
     }
 
     @Test

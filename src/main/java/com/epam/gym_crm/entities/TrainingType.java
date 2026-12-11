@@ -1,8 +1,11 @@
 package com.epam.gym_crm.entities;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.Immutable;
 
+/** Lista constante de tipos de training: la aplicación solo los lee (se cargan con data.sql). */
 @Entity
+@Immutable
 @Table(name = "TrainingTypes")
 public class TrainingType {
 

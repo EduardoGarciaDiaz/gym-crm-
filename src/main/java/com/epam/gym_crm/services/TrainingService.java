@@ -1,6 +1,6 @@
 package com.epam.gym_crm.services;
 
-import com.epam.gym_crm.dtos.TrainingDTO;
+import com.epam.gym_crm.dtos.CreateTrainingRequest;
 import com.epam.gym_crm.dtos.TraineeTrainingCriteria;
 import com.epam.gym_crm.dtos.TrainerTrainingCriteria;
 import com.epam.gym_crm.entities.Trainee;
@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.NoSuchElementException;
 
@@ -58,28 +59,39 @@ public class TrainingService {
         this.trainingTypeRepository = trainingTypeRepository;
     }
 
-    public Training createTraining(@NotNull @Valid TrainingDTO trainingDTO) {
-        log.info("Creating training '{}' for traineeId={} with trainerId={}",
-                trainingDTO.getTrainingName(), trainingDTO.getTraineeId(), trainingDTO.getTrainerId());
+    /** El tipo de training es la especialización del trainer. */
+    public Training createTraining(@NotNull @Valid CreateTrainingRequest request) {
+        log.info("Creating training '{}' for trainee={} with trainer={}",
+                request.trainingName(), request.traineeUsername(), request.trainerUsername());
 
-        Trainee trainee = traineeRepository.findById(trainingDTO.getTraineeId())
-                .orElseThrow(() -> new NoSuchElementException("Trainee not found: " + trainingDTO.getTraineeId()));
-        Trainer trainer = trainerRepository.findById(trainingDTO.getTrainerId())
-                .orElseThrow(() -> new NoSuchElementException("Trainer not found: " + trainingDTO.getTrainerId()));
-        TrainingType type = trainingTypeRepository.findByNameIgnoreCase(trainingDTO.getTrainingType())
-                .orElseThrow(() -> new NoSuchElementException("Training type not found: " + trainingDTO.getTrainingType()));
+        Trainee trainee = traineeRepository.findByUsername(request.traineeUsername())
+                .orElseThrow(() -> new NoSuchElementException("Trainee not found: " + request.traineeUsername()));
+        Trainer trainer = trainerRepository.findByUsername(request.trainerUsername())
+                .orElseThrow(() -> new NoSuchElementException("Trainer not found: " + request.trainerUsername()));
+        TrainingType type = trainer.getSpecialization();
+        if (type == null) {
+            throw new NoSuchElementException("Trainer " + request.trainerUsername() + " has no specialization");
+        }
 
         Training newTraining = new Training();
         newTraining.setTrainee(trainee);
         newTraining.setTrainer(trainer);
-        newTraining.setTrainingName(trainingDTO.getTrainingName());
+        newTraining.setTrainingName(request.trainingName());
         newTraining.setTrainingType(type);
-        newTraining.setTrainingDate(trainingDTO.getTrainingDate());
-        newTraining.setTrainingDuration(trainingDTO.getTrainingDuration());
+        newTraining.setTrainingDate(request.trainingDate());
+        newTraining.setTrainingDuration(request.trainingDuration());
 
         newTraining = trainingRepository.save(newTraining);
         log.info("Training created with id={}", newTraining.getId());
         return newTraining;
+    }
+
+    /** Req. 17: lista constante de tipos de training. */
+    @Transactional(readOnly = true)
+    public List<TrainingType> getTrainingTypes() {
+        return trainingTypeRepository.findAll().stream()
+                .sorted(Comparator.comparing(TrainingType::getId))
+                .toList();
     }
 
     private static final Sort BY_DATE = Sort.by("trainingDate", "id");

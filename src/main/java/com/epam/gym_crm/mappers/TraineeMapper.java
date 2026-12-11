@@ -1,6 +1,7 @@
 package com.epam.gym_crm.mappers;
 
 import com.epam.gym_crm.dtos.TraineeDTO;
+import com.epam.gym_crm.dtos.UpdateTraineeRequest;
 import com.epam.gym_crm.entities.Trainee;
 import org.springframework.stereotype.Component;
 
@@ -21,14 +22,15 @@ public class TraineeMapper {
         return trainee;
     }
 
-    public void updateTraineeFromDTO(TraineeDTO dto, Trainee trainee) {
+    public void updateTraineeFromRequest(UpdateTraineeRequest dto, Trainee trainee) {
         if (dto == null || trainee == null) {
-            throw new IllegalArgumentException("Arguments TraineeDTO and Trainee cannot be null");
+            throw new IllegalArgumentException("Arguments UpdateTraineeRequest and Trainee cannot be null");
         }
 
-        trainee.setFirstName(dto.getFirstName());
-        trainee.setLastName(dto.getLastName());
-        trainee.setDateOfBirth(dto.getDateOfBirth());
-        trainee.setAddress(dto.getAddress());
+        trainee.setFirstName(dto.firstName());
+        trainee.setLastName(dto.lastName());
+        trainee.setDateOfBirth(dto.dateOfBirth());
+        trainee.setAddress(dto.address());
+        trainee.setIsActive(dto.isActive());
     }
 }

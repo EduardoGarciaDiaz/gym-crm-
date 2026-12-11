@@ -2,8 +2,10 @@ package com.epam.gym_crm.services;
 
 import com.epam.gym_crm.dtos.TraineeDTO;
 import com.epam.gym_crm.dtos.CreateUserResponseDTO;
+import com.epam.gym_crm.dtos.UpdateTraineeRequest;
 import com.epam.gym_crm.entities.Trainee;
 import com.epam.gym_crm.entities.Trainer;
+import com.epam.gym_crm.exceptions.StateConflictException;
 import com.epam.gym_crm.mappers.TraineeMapper;
 import com.epam.gym_crm.repositories.ITraineeRepository;
 import com.epam.gym_crm.repositories.ITrainerRepository;
@@ -19,9 +21,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 @Service
 @Validated
@@ -93,12 +99,12 @@ public class TraineeService {
         return false;
     }
 
-    public Trainee updateTrainee(@NotBlank String username, @NotNull @Valid TraineeDTO traineeDTO) {
+    public Trainee updateTrainee(@NotBlank String username, @NotNull @Valid UpdateTraineeRequest request) {
         log.info("Updating trainee {}", username);
 
         Trainee trainee = findOrThrow(username);
 
-        traineeMapper.updateTraineeFromDTO(traineeDTO, trainee);
+        traineeMapper.updateTraineeFromRequest(request, trainee);
 
         Trainee updated = traineeRepository.save(trainee);
         log.info("Trainee {} updated", username);
@@ -126,12 +132,41 @@ public class TraineeService {
         return true;
     }
 
-    public boolean toggleStatus(@NotBlank String username) {
+    /** PATCH de estado: no es idempotente, si ya está en el estado pedido se informa con un conflicto. */
+    public void setActive(@NotBlank String username, boolean active) {
         Trainee trainee = findOrThrow(username);
 
-        trainee.setIsActive(!trainee.getIsActive());
-        log.info("Trainee {} is now {}", username, trainee.getIsActive() ? "active" : "inactive");
-        return trainee.getIsActive();
+        if (trainee.getIsActive() == active) {
+            log.warn("Trainee {} is already {}", username, active ? "active" : "inactive");
+            throw new StateConflictException("Trainee " + username + " is already " + (active ? "active" : "inactive"));
+        }
+        trainee.setIsActive(active);
+        log.info("Trainee {} is now {}", username, active ? "active" : "inactive");
+    }
+
+    /** Reemplaza la lista de trainers asignados al trainee por la indicada (puede quedar vacía). */
+    public List<Trainer> updateTrainers(@NotBlank String username, @NotNull List<@NotBlank String> trainerUsernames) {
+        Trainee trainee = findOrThrow(username);
+
+        Set<String> requested = new HashSet<>(trainerUsernames);
+        List<Trainer> found = requested.isEmpty() ? List.of() : trainerRepository.findByUsernameIn(requested);
+
+        Set<String> missing = new TreeSet<>(requested);
+        found.forEach(t -> missing.remove(t.getUsername()));
+        if (!missing.isEmpty()) {
+            log.warn("Cannot update trainers of {}: unknown trainers {}", username, missing);
+            throw new NoSuchElementException("Trainers not found: " + missing);
+        }
+
+        trainee.setTrainers(new HashSet<>(found));
+        log.info("Trainee {} now has {} assigned trainers", username, found.size());
+        return found.stream().sorted(Comparator.comparing(Trainer::getUsername)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Trainer> getTrainersOfTrainee(@NotBlank String username) {
+        findOrThrow(username);
+        return trainerRepository.findTrainersOfTrainee(username);
     }
 
     @Transactional(readOnly = true)

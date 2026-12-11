@@ -1,10 +1,8 @@
 package com.epam.gym_crm.mappers;
 
-import com.epam.gym_crm.dtos.TraineeDTO;
 import com.epam.gym_crm.dtos.TrainerDTO;
-import com.epam.gym_crm.entities.Trainee;
+import com.epam.gym_crm.dtos.UpdateTrainerRequest;
 import com.epam.gym_crm.entities.Trainer;
-import com.epam.gym_crm.entities.TrainingType;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,12 +19,13 @@ public class TrainerMapper {
         return trainer;
     }
 
-    public void updateTrainerFromDTO(TrainerDTO dto, Trainer trainer) {
+    public void updateTrainerFromRequest(UpdateTrainerRequest dto, Trainer trainer) {
         if (dto == null || trainer == null) {
-            throw new IllegalArgumentException("Arguments TrainerDTO and Trainer cannot be null");
+            throw new IllegalArgumentException("Arguments UpdateTrainerRequest and Trainer cannot be null");
         }
 
-        trainer.setFirstName(dto.getFirstName());
-        trainer.setLastName(dto.getLastName());
+        trainer.setFirstName(dto.firstName());
+        trainer.setLastName(dto.lastName());
+        trainer.setIsActive(dto.isActive());
     }
 }

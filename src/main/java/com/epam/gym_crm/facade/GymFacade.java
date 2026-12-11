@@ -4,6 +4,8 @@ import com.epam.gym_crm.dtos.*;
 import com.epam.gym_crm.entities.Trainee;
 import com.epam.gym_crm.entities.Trainer;
 import com.epam.gym_crm.entities.Training;
+import com.epam.gym_crm.entities.TrainingType;
+import com.epam.gym_crm.exceptions.AuthenticationException;
 import com.epam.gym_crm.services.AuthenticationService;
 import com.epam.gym_crm.services.TraineeService;
 import com.epam.gym_crm.services.TrainerService;
@@ -13,6 +15,11 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Punto de entrada único. Toda operación excepto registrar trainee/trainer, login y cambio de
+ * contraseña exige credenciales. Reglas: leer = cualquier usuario autenticado con el rol indicado;
+ * modificar o consultar listas propias = solo la propia cuenta.
+ */
 @Component
 public class GymFacade {
     private final TraineeService traineeService;
@@ -30,6 +37,8 @@ public class GymFacade {
         this.authenticationService = authenticationService;
     }
 
+    // ---- Autenticación (req. 3 y 4 del REST) ----
+
     public boolean matchTraineeCredentials(Credentials auth) {
         return authenticationService.matchesTrainee(auth);
     }
@@ -37,6 +46,31 @@ public class GymFacade {
     public boolean matchTrainerCredentials(Credentials auth) {
         return authenticationService.matchesTrainer(auth);
     }
+
+    /** Login: las credenciales deben corresponder a un trainee o a un trainer. */
+    public void login(Credentials credentials) {
+        if (!authenticationService.matchesTrainee(credentials) && !authenticationService.matchesTrainer(credentials)) {
+            throw new AuthenticationException("Invalid username or password");
+        }
+    }
+
+    /** Cambio de contraseña: la contraseña actual sirve de autenticación (trainee o trainer). */
+    public void changePassword(String username, String oldPassword, String newPassword) {
+        Credentials credentials = new Credentials(username, oldPassword);
+        boolean changed;
+        if (authenticationService.matchesTrainee(credentials)) {
+            changed = traineeService.changePassword(username, oldPassword, newPassword);
+        } else if (authenticationService.matchesTrainer(credentials)) {
+            changed = trainerService.changePassword(username, oldPassword, newPassword);
+        } else {
+            throw new AuthenticationException("Invalid username or password");
+        }
+        if (!changed) {
+            throw new AuthenticationException("Invalid username or password");
+        }
+    }
+
+    // ---- Trainee ----
 
     public CreateUserResponseDTO createTrainee(TraineeDTO dto) {
         return traineeService.createTrainee(dto);
@@ -47,10 +81,15 @@ public class GymFacade {
         return traineeService.getTraineeByUsername(username);
     }
 
-    public Trainee updateTrainee(Credentials auth, String username, TraineeDTO dto) {
+    public List<Trainer> getTraineeTrainers(Credentials auth, String username) {
+        authenticationService.authenticateTrainee(auth);
+        return traineeService.getTrainersOfTrainee(username);
+    }
+
+    public Trainee updateTrainee(Credentials auth, String username, UpdateTraineeRequest request) {
         authenticationService.authenticateTrainee(auth);
         requireSelf(auth, username);
-        return traineeService.updateTrainee(username, dto);
+        return traineeService.updateTrainee(username, request);
     }
 
     public boolean deleteTrainee(Credentials auth, String username) {
@@ -59,25 +98,31 @@ public class GymFacade {
         return traineeService.deleteTraineeByUsername(username);
     }
 
-    public boolean changeTraineePassword(Credentials auth, String newPassword) {
+    public void setTraineeActive(Credentials auth, String username, boolean active) {
         authenticationService.authenticateTrainee(auth);
-        return traineeService.changePassword(auth.username(), auth.password(), newPassword);
+        requireSelf(auth, username);
+        traineeService.setActive(username, active);
     }
 
-    public boolean toggleTraineeStatus(Credentials auth) {
+    public List<Trainer> getUnassignedTrainers(Credentials auth, String username) {
         authenticationService.authenticateTrainee(auth);
-        return traineeService.toggleStatus(auth.username());
+        requireSelf(auth, username);
+        return traineeService.getUnassignedTrainers(username);
     }
 
-    public List<Trainer> getUnassignedTrainers(Credentials auth) {
+    public List<Trainer> updateTraineeTrainers(Credentials auth, String username, List<String> trainerUsernames) {
         authenticationService.authenticateTrainee(auth);
-        return traineeService.getUnassignedTrainers(auth.username());
+        requireSelf(auth, username);
+        return traineeService.updateTrainers(username, trainerUsernames);
     }
 
-    public List<Training> getTraineeTrainings(Credentials auth, TraineeTrainingCriteria criteria) {
+    public List<Training> getTraineeTrainings(Credentials auth, String username, TraineeTrainingCriteria criteria) {
         authenticationService.authenticateTrainee(auth);
-        return trainingService.getTraineeTrainings(auth.username(), criteria);
+        requireSelf(auth, username);
+        return trainingService.getTraineeTrainings(username, criteria);
     }
+
+    // ---- Trainer ----
 
     public CreateUserResponseDTO createTrainer(TrainerDTO dto) {
         return trainerService.createTrainer(dto);
@@ -88,35 +133,48 @@ public class GymFacade {
         return trainerService.getTrainerByUsername(username);
     }
 
-    public Trainer updateTrainer(Credentials auth, String username, TrainerDTO dto) {
+    public List<Trainee> getTrainerTrainees(Credentials auth, String username) {
+        authenticationService.authenticateTrainer(auth);
+        return trainerService.getTraineesOfTrainer(username);
+    }
+
+    public Trainer updateTrainer(Credentials auth, String username, UpdateTrainerRequest request) {
         authenticationService.authenticateTrainer(auth);
         requireSelf(auth, username);
-        return trainerService.updateTrainer(username, dto);
+        return trainerService.updateTrainer(username, request);
     }
 
-    public boolean changeTrainerPassword(Credentials auth, String newPassword) {
+    public void setTrainerActive(Credentials auth, String username, boolean active) {
         authenticationService.authenticateTrainer(auth);
-        return trainerService.changePassword(auth.username(), auth.password(), newPassword);
+        requireSelf(auth, username);
+        trainerService.setActive(username, active);
     }
 
-    public boolean toggleTrainerStatus(Credentials auth) {
+    public List<Training> getTrainerTrainings(Credentials auth, String username, TrainerTrainingCriteria criteria) {
         authenticationService.authenticateTrainer(auth);
-        return trainerService.toggleStatus(auth.username());
+        requireSelf(auth, username);
+        return trainingService.getTrainerTrainings(username, criteria);
     }
 
-    public List<Training> getTrainerTrainings(Credentials auth, TrainerTrainingCriteria criteria) {
-        authenticationService.authenticateTrainer(auth);
-        return trainingService.getTrainerTrainings(auth.username(), criteria);
-    }
+    // ---- Training ----
 
-    public Training createTraining(Credentials auth, TrainingDTO dto) {
+    /** Solo el trainee o el trainer del training pueden crearlo. */
+    public Training createTraining(Credentials auth, CreateTrainingRequest request) {
         authenticationService.authenticateUser(auth);
-        return trainingService.createTraining(dto);
+        if (!auth.username().equals(request.traineeUsername()) && !auth.username().equals(request.trainerUsername())) {
+            throw new SecurityException("Only the trainee or the trainer of a training can create it");
+        }
+        return trainingService.createTraining(request);
+    }
+
+    public List<TrainingType> getTrainingTypes(Credentials auth) {
+        authenticationService.authenticateUser(auth);
+        return trainingService.getTrainingTypes();
     }
 
     private void requireSelf(Credentials auth, String targetUsername) {
         if (!auth.username().equals(targetUsername)) {
-            throw new SecurityException("A user can only modify their own account");
+            throw new SecurityException("A user can only access or modify their own account");
         }
     }
 }
