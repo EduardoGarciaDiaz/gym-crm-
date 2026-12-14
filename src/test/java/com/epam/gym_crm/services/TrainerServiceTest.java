@@ -13,6 +13,8 @@ import com.epam.gym_crm.repositories.ITrainerRepository;
 import com.epam.gym_crm.repositories.ITrainingTypeRepository;
 import com.epam.gym_crm.repositories.IUserRepository;
 import com.epam.gym_crm.utils.CredentialsGenerator;
+import com.epam.gym_crm.metrics.GymMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,6 +52,8 @@ class TrainerServiceTest {
 
     private TrainerService service;
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @BeforeEach
     void setUp() {
         service = new TrainerService();
@@ -59,6 +63,7 @@ class TrainerServiceTest {
         service.setTrainingTypeRepository(trainingTypeRepository);
         service.setCredentialsGenerator(credentialsGenerator);
         service.setTrainerMapper(trainerMapper);
+        service.setMetrics(new GymMetrics(registry));
     }
 
     private TrainerDTO dto(String specialization) {
@@ -96,6 +101,7 @@ class TrainerServiceTest {
         assertThat(saved.getValue().getIsActive()).isTrue();
         assertThat(saved.getValue().getSpecialization()).isSameAs(yoga);
         assertThat(response).isEqualTo(new CreateUserResponseDTO("Ana.Torres", "abcde12345"));
+        assertThat(registry.counter("gym.users.registered", "type", "trainer").count()).isEqualTo(1.0);
     }
 
     @Test

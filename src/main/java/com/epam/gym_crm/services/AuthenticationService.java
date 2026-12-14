@@ -10,6 +10,7 @@ import com.epam.gym_crm.repositories.ITrainerRepository;
 import com.epam.gym_crm.repositories.IUserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.epam.gym_crm.metrics.GymMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,13 @@ public class AuthenticationService {
     private ITraineeRepository traineeRepository;
     private ITrainerRepository trainerRepository;
     private IUserRepository userRepository;
+
+    private GymMetrics metrics = GymMetrics.noop();
+
+    @Autowired
+    public void setMetrics(GymMetrics metrics) {
+        this.metrics = metrics;
+    }
 
     @Autowired
     public void setTraineeRepository(ITraineeRepository traineeRepository) {
@@ -79,6 +87,7 @@ public class AuthenticationService {
     }
 
     private void require(boolean ok, String role, Credentials credentials) {
+        metrics.authAttempt(role, ok);
         if (!ok) {
             log.warn("Authentication failed for {} username={}", role,
                     credentials == null ? null : credentials.username());

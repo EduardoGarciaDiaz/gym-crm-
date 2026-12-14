@@ -11,6 +11,8 @@ import com.epam.gym_crm.repositories.ITraineeRepository;
 import com.epam.gym_crm.repositories.ITrainerRepository;
 import com.epam.gym_crm.repositories.IUserRepository;
 import com.epam.gym_crm.utils.CredentialsGenerator;
+import com.epam.gym_crm.metrics.GymMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,6 +47,8 @@ class TraineeServiceTest {
 
     private TraineeService service;
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @BeforeEach
     void setUp() {
         service = new TraineeService();
@@ -53,6 +57,7 @@ class TraineeServiceTest {
         service.setUserRepository(userRepository);
         service.setCredentialsGenerator(credentialsGenerator);
         service.setTraineeMapper(traineeMapper);
+        service.setMetrics(new GymMetrics(registry));
     }
 
     private Trainee trainee(String username, String password, boolean active) {
@@ -81,6 +86,7 @@ class TraineeServiceTest {
         assertThat(saved.getValue().getPassword()).isEqualTo("abcde12345");
         assertThat(saved.getValue().getIsActive()).isTrue();
         assertThat(response).isEqualTo(new CreateUserResponseDTO("John.Smith", "abcde12345"));
+        assertThat(registry.counter("gym.users.registered", "type", "trainee").count()).isEqualTo(1.0);
     }
 
     @Test

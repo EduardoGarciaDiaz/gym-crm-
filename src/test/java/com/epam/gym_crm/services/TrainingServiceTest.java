@@ -11,6 +11,8 @@ import com.epam.gym_crm.repositories.ITraineeRepository;
 import com.epam.gym_crm.repositories.ITrainerRepository;
 import com.epam.gym_crm.repositories.ITrainingRepository;
 import com.epam.gym_crm.repositories.ITrainingTypeRepository;
+import com.epam.gym_crm.metrics.GymMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +49,8 @@ class TrainingServiceTest {
     private final CreateTrainingRequest request =
             new CreateTrainingRequest("John.Smith", "Ana.Torres", "Morning Yoga", LocalDate.of(2026, 12, 1), 60);
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @BeforeEach
     void setUp() {
         service = new TrainingService();
@@ -54,6 +58,7 @@ class TrainingServiceTest {
         service.setTraineeRepository(traineeRepository);
         service.setTrainerRepository(trainerRepository);
         service.setTrainingTypeRepository(trainingTypeRepository);
+        service.setMetrics(new GymMetrics(registry));
     }
 
     @Test
@@ -74,6 +79,7 @@ class TrainingServiceTest {
         assertThat(created.getTrainingName()).isEqualTo("Morning Yoga");
         assertThat(created.getTrainingDate()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(created.getTrainingDuration()).isEqualTo(60);
+        assertThat(registry.counter("gym.trainings.created").count()).isEqualTo(1.0);
     }
 
     @Test
@@ -81,6 +87,7 @@ class TrainingServiceTest {
         when(traineeRepository.findByUsername("John.Smith")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.createTraining(request)).isInstanceOf(NoSuchElementException.class);
+        assertThat(registry.counter("gym.trainings.created").count()).isZero();
         verify(trainingRepository, never()).save(any());
     }
 

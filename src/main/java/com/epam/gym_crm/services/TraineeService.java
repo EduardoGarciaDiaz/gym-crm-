@@ -16,6 +16,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.epam.gym_crm.metrics.GymMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,13 @@ public class TraineeService {
     private IUserRepository userRepository;
     private CredentialsGenerator credentialsGenerator;
     private TraineeMapper traineeMapper;
+
+    private GymMetrics metrics = GymMetrics.noop();
+
+    @Autowired
+    public void setMetrics(GymMetrics metrics) {
+        this.metrics = metrics;
+    }
 
     @Autowired
     public void setTraineeRepository(ITraineeRepository traineeRepository) {
@@ -82,6 +90,7 @@ public class TraineeService {
         newTrainee.setIsActive(true);
 
         newTrainee = traineeRepository.save(newTrainee);
+        metrics.userRegistered("trainee");
         log.info("Trainee created with id={} and username={}", newTrainee.getId(), newTrainee.getUsername());
         return new CreateUserResponseDTO(newTrainee.getUsername(), newTrainee.getPassword());
     }

@@ -7,6 +7,8 @@ import com.epam.gym_crm.exceptions.AuthenticationException;
 import com.epam.gym_crm.repositories.ITraineeRepository;
 import com.epam.gym_crm.repositories.ITrainerRepository;
 import com.epam.gym_crm.repositories.IUserRepository;
+import com.epam.gym_crm.metrics.GymMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,6 +33,7 @@ class AuthenticationServiceTest {
     private IUserRepository userRepository;
 
     private AuthenticationService service;
+    private SimpleMeterRegistry registry;
 
     @BeforeEach
     void setUp() {
@@ -38,6 +41,8 @@ class AuthenticationServiceTest {
         service.setTraineeRepository(traineeRepository);
         service.setTrainerRepository(trainerRepository);
         service.setUserRepository(userRepository);
+        registry = new SimpleMeterRegistry();
+        service.setMetrics(new GymMetrics(registry));
     }
 
     private Trainee trainee(String username, String password) {
@@ -143,5 +148,17 @@ class AuthenticationServiceTest {
 
         assertThatThrownBy(() -> service.authenticateUser(new Credentials("Ana.Torres", "bad")))
                 .isInstanceOf(AuthenticationException.class);
+    }
+
+    @Test
+    void authenticateTrainee_countsSuccessAndFailure() {
+        when(traineeRepository.findByUsername("John.Smith")).thenReturn(Optional.of(trainee("John.Smith", "secret12345")));
+
+        service.authenticateTrainee(new Credentials("John.Smith", "secret12345"));
+        org.junit.jupiter.api.Assertions.assertThrows(com.epam.gym_crm.exceptions.AuthenticationException.class,
+                () -> service.authenticateTrainee(new Credentials("John.Smith", "wrong")));
+
+        assertThat(registry.counter("gym.auth.attempts", "role", "trainee", "result", "success").count()).isEqualTo(1.0);
+        assertThat(registry.counter("gym.auth.attempts", "role", "trainee", "result", "failure").count()).isEqualTo(1.0);
     }
 }

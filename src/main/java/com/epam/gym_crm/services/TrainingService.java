@@ -17,6 +17,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.epam.gym_crm.metrics.GymMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,13 @@ public class TrainingService {
     private ITraineeRepository traineeRepository;
     private ITrainerRepository trainerRepository;
     private ITrainingTypeRepository trainingTypeRepository;
+
+    private GymMetrics metrics = GymMetrics.noop();
+
+    @Autowired
+    public void setMetrics(GymMetrics metrics) {
+        this.metrics = metrics;
+    }
 
     @Autowired
     public void setTrainingRepository(ITrainingRepository trainingRepository) {
@@ -82,6 +90,7 @@ public class TrainingService {
         newTraining.setTrainingDuration(request.trainingDuration());
 
         newTraining = trainingRepository.save(newTraining);
+        metrics.trainingCreated();
         log.info("Training created with id={}", newTraining.getId());
         return newTraining;
     }
