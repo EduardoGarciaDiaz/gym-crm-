@@ -81,4 +81,30 @@ class EnvironmentProfilesTest {
         assertThat(common.getProperty("management.endpoints.web.exposure.include"))
                 .contains("health").contains("prometheus");
     }
+
+    @Test
+    void jwtSecretsHaveNoDefaultOutsideLocalAndDev() throws IOException {
+        assertThat(load("application-stg.properties").getProperty("app.security.jwt.secret")).isEqualTo("${JWT_SECRET}");
+        assertThat(load("application-prod.properties").getProperty("app.security.jwt.secret")).isEqualTo("${JWT_SECRET}");
+        assertThat(load("application-local.properties").getProperty("app.security.jwt.secret")).startsWith("${JWT_SECRET:");
+        assertThat(load("application-dev.properties").getProperty("app.security.jwt.secret")).startsWith("${JWT_SECRET:");
+    }
+
+    @Test
+    void corsOriginsComeFromTheEnvironmentInStagingAndProduction() throws IOException {
+        assertThat(load("application-stg.properties").getProperty("app.security.cors.allowed-origins"))
+                .isEqualTo("${CORS_ALLOWED_ORIGINS}");
+        assertThat(load("application-prod.properties").getProperty("app.security.cors.allowed-origins"))
+                .isEqualTo("${CORS_ALLOWED_ORIGINS}");
+        assertThat(load("application.properties").getProperty("app.security.cors.allowed-origins")).isEmpty();
+    }
+
+    @Test
+    void bruteForceAndTokenSettingsMatchTheAssignment() throws IOException {
+        Properties common = load("application.properties");
+
+        assertThat(common.getProperty("app.security.brute-force.max-attempts")).isEqualTo("3");
+        assertThat(common.getProperty("app.security.brute-force.lock-minutes")).isEqualTo("5");
+        assertThat(common.getProperty("app.security.jwt.ttl-minutes")).isEqualTo("30");
+    }
 }

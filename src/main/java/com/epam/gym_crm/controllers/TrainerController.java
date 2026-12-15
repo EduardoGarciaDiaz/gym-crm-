@@ -1,8 +1,7 @@
 package com.epam.gym_crm.controllers;
 
 import com.epam.gym_crm.dtos.ActiveRequest;
-import com.epam.gym_crm.dtos.CreateUserResponseDTO;
-import com.epam.gym_crm.dtos.Credentials;
+import com.epam.gym_crm.dtos.RegistrationResponse;
 import com.epam.gym_crm.dtos.TrainerDTO;
 import com.epam.gym_crm.dtos.TrainerProfileResponse;
 import com.epam.gym_crm.dtos.TrainerTrainingCriteria;
@@ -10,6 +9,7 @@ import com.epam.gym_crm.dtos.TrainerTrainingResponse;
 import com.epam.gym_crm.dtos.UpdateTrainerRequest;
 import com.epam.gym_crm.entities.Trainer;
 import com.epam.gym_crm.facade.GymFacade;
+import com.epam.gym_crm.security.CurrentUser;
 import com.epam.gym_crm.mappers.ProfileMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -39,7 +39,7 @@ import java.util.NoSuchElementException;
 @RestController
 @RequestMapping("/api/v1/trainers")
 @Tag(name = "Trainers", description = "Registro y gestión de perfiles de trainer")
-@SecurityRequirement(name = "basicAuth")
+@SecurityRequirement(name = "bearerAuth")
 public class TrainerController {
 
     private GymFacade gymFacade;
@@ -55,7 +55,7 @@ public class TrainerController {
         this.profileMapper = profileMapper;
     }
 
-    @Operation(summary = "Registrar un trainer", description = "No requiere autenticación. Devuelve el username y la contraseña generados.",
+    @Operation(summary = "Registrar un trainer", description = "No requiere autenticación. Devuelve el username y la contraseña generados y un token JWT.",
             security = {})
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Trainer creado"),
@@ -63,7 +63,7 @@ public class TrainerController {
             @ApiResponse(responseCode = "404", description = "El tipo de training no existe")
     })
     @PostMapping
-    public ResponseEntity<CreateUserResponseDTO> createTrainer(@RequestBody @Valid TrainerDTO trainerDTO) {
+    public ResponseEntity<RegistrationResponse> createTrainer(@RequestBody @Valid TrainerDTO trainerDTO) {
         return ResponseEntity.status(HttpStatus.CREATED).body(gymFacade.createTrainer(trainerDTO));
     }
 
@@ -74,7 +74,7 @@ public class TrainerController {
             @ApiResponse(responseCode = "404", description = "Trainer no encontrado")
     })
     @GetMapping("/{username}")
-    public ResponseEntity<TrainerProfileResponse> getTrainer(@Parameter(hidden = true) Credentials auth,
+    public ResponseEntity<TrainerProfileResponse> getTrainer(@Parameter(hidden = true) CurrentUser auth,
                                                              @PathVariable String username) {
         Trainer trainer = gymFacade.getTrainer(auth, username)
                 .orElseThrow(() -> new NoSuchElementException("Trainer not found: " + username));
@@ -90,7 +90,7 @@ public class TrainerController {
             @ApiResponse(responseCode = "403", description = "No es tu cuenta")
     })
     @PutMapping("/{username}")
-    public ResponseEntity<TrainerProfileResponse> updateTrainer(@Parameter(hidden = true) Credentials auth,
+    public ResponseEntity<TrainerProfileResponse> updateTrainer(@Parameter(hidden = true) CurrentUser auth,
                                                                 @PathVariable String username,
                                                                 @RequestBody @Valid UpdateTrainerRequest request) {
         Trainer updated = gymFacade.updateTrainer(auth, username, request);
@@ -106,7 +106,7 @@ public class TrainerController {
             @ApiResponse(responseCode = "409", description = "Ya estaba en ese estado")
     })
     @PatchMapping("/{username}/status")
-    public ResponseEntity<Void> setStatus(@Parameter(hidden = true) Credentials auth,
+    public ResponseEntity<Void> setStatus(@Parameter(hidden = true) CurrentUser auth,
                                           @PathVariable String username,
                                           @RequestBody @Valid ActiveRequest request) {
         gymFacade.setTrainerActive(auth, username, request.isActive());
@@ -122,7 +122,7 @@ public class TrainerController {
     })
     @GetMapping("/{username}/trainings")
     public ResponseEntity<List<TrainerTrainingResponse>> getTrainings(
-            @Parameter(hidden = true) Credentials auth,
+            @Parameter(hidden = true) CurrentUser auth,
             @PathVariable String username,
             @Parameter(description = "Fecha inicial (yyyy-MM-dd)")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodFrom,

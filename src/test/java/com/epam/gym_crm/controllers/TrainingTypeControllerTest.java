@@ -1,9 +1,10 @@
 package com.epam.gym_crm.controllers;
 
-import com.epam.gym_crm.dtos.Credentials;
 import com.epam.gym_crm.dtos.TrainingTypeResponse;
 import com.epam.gym_crm.entities.TrainingType;
 import com.epam.gym_crm.facade.GymFacade;
+import com.epam.gym_crm.security.CurrentUser;
+import com.epam.gym_crm.security.Role;
 import com.epam.gym_crm.mappers.ProfileMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,7 +29,7 @@ class TrainingTypeControllerTest {
         TrainingTypeController controller = new TrainingTypeController();
         controller.setGymFacade(facade);
         controller.setProfileMapper(new ProfileMapper());
-        Credentials auth = new Credentials("John.Smith", "pw");
+        CurrentUser auth = new CurrentUser("John.Smith", Role.TRAINEE);
         TrainingType yoga = new TrainingType("Yoga");
         yoga.setId(2L);
         when(facade.getTrainingTypes(auth)).thenReturn(List.of(yoga));

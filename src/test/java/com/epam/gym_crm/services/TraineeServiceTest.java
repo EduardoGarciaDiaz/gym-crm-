@@ -13,6 +13,8 @@ import com.epam.gym_crm.repositories.IUserRepository;
 import com.epam.gym_crm.utils.CredentialsGenerator;
 import com.epam.gym_crm.metrics.GymMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +50,7 @@ class TraineeServiceTest {
     private TraineeService service;
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
 
     @BeforeEach
     void setUp() {
@@ -58,6 +61,7 @@ class TraineeServiceTest {
         service.setCredentialsGenerator(credentialsGenerator);
         service.setTraineeMapper(traineeMapper);
         service.setMetrics(new GymMetrics(registry));
+        service.setPasswordEncoder(encoder);
     }
 
     private Trainee trainee(String username, String password, boolean active) {
@@ -83,7 +87,8 @@ class TraineeServiceTest {
         ArgumentCaptor<Trainee> saved = ArgumentCaptor.forClass(Trainee.class);
         verify(traineeRepository).save(saved.capture());
         assertThat(saved.getValue().getUsername()).isEqualTo("John.Smith");
-        assertThat(saved.getValue().getPassword()).isEqualTo("abcde12345");
+        assertThat(saved.getValue().getPassword()).isNotEqualTo("abcde12345");
+        assertThat(encoder.matches("abcde12345", saved.getValue().getPassword())).isTrue();
         assertThat(saved.getValue().getIsActive()).isTrue();
         assertThat(response).isEqualTo(new CreateUserResponseDTO("John.Smith", "abcde12345"));
         assertThat(registry.counter("gym.users.registered", "type", "trainee").count()).isEqualTo(1.0);
@@ -137,20 +142,20 @@ class TraineeServiceTest {
 
     @Test
     void changePassword_correctOld_changesAndReturnsTrue() {
-        Trainee t = trainee("John.Smith", "old", true);
+        Trainee t = trainee("John.Smith", encoder.encode("old"), true);
         when(traineeRepository.findByUsername("John.Smith")).thenReturn(Optional.of(t));
 
         assertThat(service.changePassword("John.Smith", "old", "new")).isTrue();
-        assertThat(t.getPassword()).isEqualTo("new");
+        assertThat(encoder.matches("new", t.getPassword())).isTrue();
     }
 
     @Test
     void changePassword_wrongOld_keepsPasswordAndReturnsFalse() {
-        Trainee t = trainee("John.Smith", "old", true);
+        Trainee t = trainee("John.Smith", encoder.encode("old"), true);
         when(traineeRepository.findByUsername("John.Smith")).thenReturn(Optional.of(t));
 
         assertThat(service.changePassword("John.Smith", "bad", "new")).isFalse();
-        assertThat(t.getPassword()).isEqualTo("old");
+        assertThat(encoder.matches("old", t.getPassword())).isTrue();
     }
 
     @Test

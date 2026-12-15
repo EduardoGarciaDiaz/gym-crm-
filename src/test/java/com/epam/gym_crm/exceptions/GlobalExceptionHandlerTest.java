@@ -23,7 +23,7 @@ class GlobalExceptionHandlerTest {
                 handler.handleAuthentication(new AuthenticationException("Invalid username or password"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(response.getHeaders().getFirst("WWW-Authenticate")).startsWith("Basic");
+        assertThat(response.getHeaders().getFirst("WWW-Authenticate")).startsWith("Bearer");
         assertThat(response.getBody().status()).isEqualTo(401);
         assertThat(response.getBody().message()).isEqualTo("Invalid username or password");
     }
@@ -94,5 +94,15 @@ class GlobalExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().message()).contains("password");
+    }
+
+    @Test
+    void accountLocked_is429WithRetryAfterHeader() {
+        ResponseEntity<ErrorResponse> response = handler.handleAccountLocked(new AccountLockedException(240));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("240");
+        assertThat(response.getBody().status()).isEqualTo(429);
+        assertThat(response.getBody().message()).contains("240 seconds");
     }
 }

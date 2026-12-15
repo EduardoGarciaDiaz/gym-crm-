@@ -20,6 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.epam.gym_crm.metrics.GymMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -52,6 +53,13 @@ public class TrainerService {
     @Autowired
     public void setMetrics(GymMetrics metrics) {
         this.metrics = metrics;
+    }
+
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    public void setPasswordEncoder(PasswordEncoder passwordEncoder) {
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Autowired
@@ -89,13 +97,14 @@ public class TrainerService {
 
         newTrainer.setSpecialization(type);
         newTrainer.setUsername(username);
-        newTrainer.setPassword(credentialsGenerator.generatePassword());
+        String rawPassword = credentialsGenerator.generatePassword();
+        newTrainer.setPassword(passwordEncoder.encode(rawPassword));
         newTrainer.setIsActive(true);
 
         newTrainer = trainerRepository.save(newTrainer);
         metrics.userRegistered("trainer");
         log.info("Trainer created with id={} and username={}", newTrainer.getId(), newTrainer.getUsername());
-        return new CreateUserResponseDTO(newTrainer.getUsername(), newTrainer.getPassword());
+        return new CreateUserResponseDTO(newTrainer.getUsername(), rawPassword);
     }
 
     /** La especialización es de solo lectura: solo se actualizan nombre, apellido y estado. */
@@ -128,12 +137,12 @@ public class TrainerService {
                                   @NotBlank String newPassword) {
         Trainer trainer = findOrThrow(username);
 
-        if (!trainer.getPassword().equals(oldPassword)) {
+        if (!passwordEncoder.matches(oldPassword, trainer.getPassword())) {
             log.warn("Password change rejected for trainer {}: wrong current password", username);
             return false;
         }
 
-        trainer.setPassword(newPassword);
+        trainer.setPassword(passwordEncoder.encode(newPassword));
         log.info("Password changed for trainer {}", username);
         return true;
     }

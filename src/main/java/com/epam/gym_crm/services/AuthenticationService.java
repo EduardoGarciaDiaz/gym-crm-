@@ -1,98 +1,105 @@
 package com.epam.gym_crm.services;
 
 import com.epam.gym_crm.dtos.Credentials;
-import com.epam.gym_crm.entities.Trainee;
-import com.epam.gym_crm.entities.Trainer;
-import com.epam.gym_crm.entities.User;
+import com.epam.gym_crm.dtos.TokenResponse;
 import com.epam.gym_crm.exceptions.AuthenticationException;
-import com.epam.gym_crm.repositories.ITraineeRepository;
-import com.epam.gym_crm.repositories.ITrainerRepository;
-import com.epam.gym_crm.repositories.IUserRepository;
+import com.epam.gym_crm.metrics.GymMetrics;
+import com.epam.gym_crm.security.JwtService;
+import com.epam.gym_crm.security.LoginAttemptService;
+import com.epam.gym_crm.security.Role;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import com.epam.gym_crm.metrics.GymMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Optional;
-import java.util.function.Function;
 
+/**
+ * Login con Spring Security: comprueba usuario y contraseña con el {@link AuthenticationManager}
+ * (que compara contra el hash BCrypt), aplica la protección contra fuerza bruta y emite el JWT.
+ */
 @Service
-@Transactional(readOnly = true)
 public class AuthenticationService {
 
     static final String INVALID_MESSAGE = "Invalid username or password";
 
     private static final Logger log = LoggerFactory.getLogger(AuthenticationService.class);
 
-    private ITraineeRepository traineeRepository;
-    private ITrainerRepository trainerRepository;
-    private IUserRepository userRepository;
-
+    private AuthenticationManager authenticationManager;
+    private LoginAttemptService loginAttemptService;
+    private JwtService jwtService;
     private GymMetrics metrics = GymMetrics.noop();
+
+    @Autowired
+    public void setAuthenticationManager(AuthenticationManager authenticationManager) {
+        this.authenticationManager = authenticationManager;
+    }
+
+    @Autowired
+    public void setLoginAttemptService(LoginAttemptService loginAttemptService) {
+        this.loginAttemptService = loginAttemptService;
+    }
+
+    @Autowired
+    public void setJwtService(JwtService jwtService) {
+        this.jwtService = jwtService;
+    }
 
     @Autowired
     public void setMetrics(GymMetrics metrics) {
         this.metrics = metrics;
     }
 
-    @Autowired
-    public void setTraineeRepository(ITraineeRepository traineeRepository) {
-        this.traineeRepository = traineeRepository;
+    /** Login: verifica las credenciales y devuelve un JWT. */
+    public TokenResponse login(Credentials credentials) {
+        Role role = verify(credentials);
+        log.info("Login successful for username={}", credentials.username());
+        return jwtService.issue(credentials.username(), role);
     }
 
-    @Autowired
-    public void setTrainerRepository(ITrainerRepository trainerRepository) {
-        this.trainerRepository = trainerRepository;
+    /** Emite un token para un usuario recién registrado (ya conocemos su rol). */
+    public TokenResponse issueToken(String username, Role role) {
+        return jwtService.issue(username, role);
     }
 
-    @Autowired
-    public void setUserRepository(IUserRepository userRepository) {
-        this.userRepository = userRepository;
-    }
-
-    public boolean matchesTrainee(Credentials credentials) {
-        return matches(credentials, u -> traineeRepository.findByUsername(u).map(Trainee::getPassword));
-    }
-
-    public boolean matchesTrainer(Credentials credentials) {
-        return matches(credentials, u -> trainerRepository.findByUsername(u).map(Trainer::getPassword));
-    }
-
-    public void authenticateTrainee(Credentials credentials) {
-        require(matchesTrainee(credentials), "trainee", credentials);
-    }
-
-    public void authenticateTrainer(Credentials credentials) {
-        require(matchesTrainer(credentials), "trainer", credentials);
-    }
-
-    public void authenticateUser(Credentials credentials) {
-        boolean ok = matches(credentials, u -> userRepository.findByUsername(u).map(User::getPassword));
-        require(ok, "user", credentials);
-    }
-
-    private boolean matches(Credentials credentials, Function<String, Optional<String>> storedPasswordLookup) {
+    /**
+     * Comprueba usuario y contraseña y devuelve el rol.
+     *
+     * @throws com.epam.gym_crm.exceptions.AccountLockedException si el username está bloqueado por fuerza bruta
+     * @throws AuthenticationException                            si las credenciales no son correctas
+     */
+    public Role verify(Credentials credentials) {
         if (credentials == null || isBlank(credentials.username()) || isBlank(credentials.password())) {
-            return false;
-        }
-        return storedPasswordLookup.apply(credentials.username())
-                .map(stored -> MessageDigest.isEqual(
-                        stored.getBytes(StandardCharsets.UTF_8),
-                        credentials.password().getBytes(StandardCharsets.UTF_8)))
-                .orElse(false);
-    }
-
-    private void require(boolean ok, String role, Credentials credentials) {
-        metrics.authAttempt(role, ok);
-        if (!ok) {
-            log.warn("Authentication failed for {} username={}", role,
-                    credentials == null ? null : credentials.username());
             throw new AuthenticationException(INVALID_MESSAGE);
         }
+        String username = credentials.username();
+        loginAttemptService.checkNotBlocked(username);
+        try {
+            Authentication authentication = authenticationManager.authenticate(
+                    UsernamePasswordAuthenticationToken.unauthenticated(username, credentials.password()));
+            Role role = roleOf(authentication)
+                    .orElseThrow(() -> new AuthenticationException(INVALID_MESSAGE));
+            loginAttemptService.recordSuccess(username);
+            metrics.authAttempt(role.name().toLowerCase(), true);
+            return role;
+        } catch (org.springframework.security.core.AuthenticationException ex) {
+            loginAttemptService.recordFailure(username);
+            metrics.authAttempt("unknown", false);
+            log.warn("Authentication failed for username={}", username);
+            throw new AuthenticationException(INVALID_MESSAGE);
+        }
+    }
+
+    private static Optional<Role> roleOf(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .map(Role::fromAuthority)
+                .flatMap(Optional::stream)
+                .findFirst();
     }
 
     private static boolean isBlank(String s) {

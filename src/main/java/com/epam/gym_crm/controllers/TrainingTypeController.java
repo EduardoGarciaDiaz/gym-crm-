@@ -1,8 +1,8 @@
 package com.epam.gym_crm.controllers;
 
-import com.epam.gym_crm.dtos.Credentials;
 import com.epam.gym_crm.dtos.TrainingTypeResponse;
 import com.epam.gym_crm.facade.GymFacade;
+import com.epam.gym_crm.security.CurrentUser;
 import com.epam.gym_crm.mappers.ProfileMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -21,7 +21,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/training-types")
 @Tag(name = "Training types", description = "Lista constante de tipos de training")
-@SecurityRequirement(name = "basicAuth")
+@SecurityRequirement(name = "bearerAuth")
 public class TrainingTypeController {
 
     private GymFacade gymFacade;
@@ -43,7 +43,7 @@ public class TrainingTypeController {
             @ApiResponse(responseCode = "401", description = "Credenciales inválidas")
     })
     @GetMapping
-    public ResponseEntity<List<TrainingTypeResponse>> getTrainingTypes(@Parameter(hidden = true) Credentials auth) {
+    public ResponseEntity<List<TrainingTypeResponse>> getTrainingTypes(@Parameter(hidden = true) CurrentUser auth) {
         return ResponseEntity.ok(profileMapper.toTrainingTypeResponses(gymFacade.getTrainingTypes(auth)));
     }
 }

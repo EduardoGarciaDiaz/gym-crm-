@@ -1,8 +1,7 @@
 package com.epam.gym_crm.controllers;
 
 import com.epam.gym_crm.dtos.ActiveRequest;
-import com.epam.gym_crm.dtos.CreateUserResponseDTO;
-import com.epam.gym_crm.dtos.Credentials;
+import com.epam.gym_crm.dtos.RegistrationResponse;
 import com.epam.gym_crm.dtos.TraineeDTO;
 import com.epam.gym_crm.dtos.TraineeProfileResponse;
 import com.epam.gym_crm.dtos.TraineeTrainingCriteria;
@@ -16,6 +15,8 @@ import com.epam.gym_crm.entities.Trainer;
 import com.epam.gym_crm.entities.Training;
 import com.epam.gym_crm.entities.TrainingType;
 import com.epam.gym_crm.facade.GymFacade;
+import com.epam.gym_crm.security.CurrentUser;
+import com.epam.gym_crm.security.Role;
 import com.epam.gym_crm.mappers.ProfileMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,7 @@ class TraineeControllerTest {
     private GymFacade facade;
 
     private TraineeController controller;
-    private final Credentials auth = new Credentials("John.Smith", "pw");
+    private final CurrentUser auth = new CurrentUser("John.Smith", Role.TRAINEE);
 
     @BeforeEach
     void setUp() {
@@ -64,12 +65,13 @@ class TraineeControllerTest {
     @Test
     void createTrainee_returns201WithGeneratedCredentials() {
         TraineeDTO dto = new TraineeDTO("John", "Smith", null, null);
-        when(facade.createTrainee(dto)).thenReturn(new CreateUserResponseDTO("John.Smith", "abc"));
+        RegistrationResponse registration = new RegistrationResponse("John.Smith", "abc", "jwt", "Bearer", 1800);
+        when(facade.createTrainee(dto)).thenReturn(registration);
 
-        ResponseEntity<CreateUserResponseDTO> response = controller.createTrainee(dto);
+        ResponseEntity<RegistrationResponse> response = controller.createTrainee(dto);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(response.getBody()).isEqualTo(new CreateUserResponseDTO("John.Smith", "abc"));
+        assertThat(response.getBody()).isSameAs(registration);
     }
 
     @Test

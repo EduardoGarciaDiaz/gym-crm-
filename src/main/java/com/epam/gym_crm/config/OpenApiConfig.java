@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
         title = "Gym CRM API",
         version = "v1",
         description = "API REST del CRM de un gimnasio. Todas las operaciones salvo el registro y el login "
-                + "exigen autenticación HTTP Basic con el username y la contraseña del usuario."))
-@SecurityScheme(name = "basicAuth", type = SecuritySchemeType.HTTP, scheme = "basic")
+                + "exigen un token JWT: se obtiene al registrarse o con el login y se envía como 'Authorization: Bearer <token>'."))
+@SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 public class OpenApiConfig {
 }

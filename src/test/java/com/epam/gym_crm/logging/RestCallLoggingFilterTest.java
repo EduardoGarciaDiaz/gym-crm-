@@ -61,4 +61,12 @@ class RestCallLoggingFilterTest {
 
         assertThat(response.getContentAsString()).isEqualTo("{\"username\":\"John.Smith\",\"password\":\"abc\"}");
     }
+
+    @Test
+    void maskSecrets_hidesTheAccessTokenInResponses() {
+        String masked = RestCallLoggingFilter.maskSecrets(
+                "{\"username\":\"John.Smith\",\"password\":\"abc\",\"accessToken\":\"eyJhbGciOi.payload.sig\",\"tokenType\":\"Bearer\"}");
+
+        assertThat(masked).doesNotContain("eyJhbGciOi").contains("\"accessToken\":\"***\"").contains("\"tokenType\":\"Bearer\"");
+    }
 }

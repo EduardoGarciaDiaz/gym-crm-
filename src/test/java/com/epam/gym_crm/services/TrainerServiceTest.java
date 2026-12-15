@@ -15,6 +15,8 @@ import com.epam.gym_crm.repositories.IUserRepository;
 import com.epam.gym_crm.utils.CredentialsGenerator;
 import com.epam.gym_crm.metrics.GymMetrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +55,7 @@ class TrainerServiceTest {
     private TrainerService service;
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
 
     @BeforeEach
     void setUp() {
@@ -64,6 +67,7 @@ class TrainerServiceTest {
         service.setCredentialsGenerator(credentialsGenerator);
         service.setTrainerMapper(trainerMapper);
         service.setMetrics(new GymMetrics(registry));
+        service.setPasswordEncoder(encoder);
     }
 
     private TrainerDTO dto(String specialization) {
@@ -97,7 +101,8 @@ class TrainerServiceTest {
         ArgumentCaptor<Trainer> saved = ArgumentCaptor.forClass(Trainer.class);
         verify(trainerRepository).save(saved.capture());
         assertThat(saved.getValue().getUsername()).isEqualTo("Ana.Torres");
-        assertThat(saved.getValue().getPassword()).isEqualTo("abcde12345");
+        assertThat(saved.getValue().getPassword()).isNotEqualTo("abcde12345");
+        assertThat(encoder.matches("abcde12345", saved.getValue().getPassword())).isTrue();
         assertThat(saved.getValue().getIsActive()).isTrue();
         assertThat(saved.getValue().getSpecialization()).isSameAs(yoga);
         assertThat(response).isEqualTo(new CreateUserResponseDTO("Ana.Torres", "abcde12345"));
@@ -167,20 +172,20 @@ class TrainerServiceTest {
 
     @Test
     void changePassword_correctOld_changes() {
-        Trainer t = trainer("Ana.Torres", "old", true);
+        Trainer t = trainer("Ana.Torres", encoder.encode("old"), true);
         when(trainerRepository.findByUsername("Ana.Torres")).thenReturn(Optional.of(t));
 
         assertThat(service.changePassword("Ana.Torres", "old", "new")).isTrue();
-        assertThat(t.getPassword()).isEqualTo("new");
+        assertThat(encoder.matches("new", t.getPassword())).isTrue();
     }
 
     @Test
     void changePassword_wrongOld_returnsFalse() {
-        Trainer t = trainer("Ana.Torres", "old", true);
+        Trainer t = trainer("Ana.Torres", encoder.encode("old"), true);
         when(trainerRepository.findByUsername("Ana.Torres")).thenReturn(Optional.of(t));
 
         assertThat(service.changePassword("Ana.Torres", "bad", "new")).isFalse();
-        assertThat(t.getPassword()).isEqualTo("old");
+        assertThat(encoder.matches("old", t.getPassword())).isTrue();
     }
 
     @Test

@@ -1,8 +1,8 @@
 package com.epam.gym_crm.controllers;
 
 import com.epam.gym_crm.dtos.CreateTrainingRequest;
-import com.epam.gym_crm.dtos.Credentials;
 import com.epam.gym_crm.facade.GymFacade;
+import com.epam.gym_crm.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/trainings")
 @Tag(name = "Trainings", description = "Alta de trainings (no se pueden editar ni borrar por REST)")
-@SecurityRequirement(name = "basicAuth")
+@SecurityRequirement(name = "bearerAuth")
 public class TrainingController {
 
     private GymFacade gymFacade;
@@ -40,7 +40,7 @@ public class TrainingController {
             @ApiResponse(responseCode = "404", description = "Trainee o trainer no encontrado")
     })
     @PostMapping
-    public ResponseEntity<Void> createTraining(@Parameter(hidden = true) Credentials auth,
+    public ResponseEntity<Void> createTraining(@Parameter(hidden = true) CurrentUser auth,
                                                @RequestBody @Valid CreateTrainingRequest request) {
         gymFacade.createTraining(auth, request);
         return ResponseEntity.ok().build();

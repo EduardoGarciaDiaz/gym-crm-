@@ -30,7 +30,7 @@ public class RestCallLoggingFilter extends OncePerRequestFilter {
     static final int MAX_BODY_LENGTH = 2000;
 
     private static final Pattern BODY_SECRETS =
-            Pattern.compile("(\"(?:password|oldPassword|newPassword)\"\\s*:\\s*\")[^\"]*(\")", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("(\"(?:password|oldPassword|newPassword|accessToken)\"\\s*:\\s*\")[^\"]*(\")", Pattern.CASE_INSENSITIVE);
     private static final Pattern QUERY_SECRETS =
             Pattern.compile("((?:password|oldPassword|newPassword)=)[^&]*", Pattern.CASE_INSENSITIVE);
 

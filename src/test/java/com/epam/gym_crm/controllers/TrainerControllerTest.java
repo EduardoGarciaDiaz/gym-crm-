@@ -1,8 +1,7 @@
 package com.epam.gym_crm.controllers;
 
 import com.epam.gym_crm.dtos.ActiveRequest;
-import com.epam.gym_crm.dtos.CreateUserResponseDTO;
-import com.epam.gym_crm.dtos.Credentials;
+import com.epam.gym_crm.dtos.RegistrationResponse;
 import com.epam.gym_crm.dtos.TrainerDTO;
 import com.epam.gym_crm.dtos.TrainerProfileResponse;
 import com.epam.gym_crm.dtos.TrainerTrainingCriteria;
@@ -13,6 +12,8 @@ import com.epam.gym_crm.entities.Trainer;
 import com.epam.gym_crm.entities.Training;
 import com.epam.gym_crm.entities.TrainingType;
 import com.epam.gym_crm.facade.GymFacade;
+import com.epam.gym_crm.security.CurrentUser;
+import com.epam.gym_crm.security.Role;
 import com.epam.gym_crm.mappers.ProfileMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ class TrainerControllerTest {
     private GymFacade facade;
 
     private TrainerController controller;
-    private final Credentials auth = new Credentials("Ana.Torres", "pw");
+    private final CurrentUser auth = new CurrentUser("Ana.Torres", Role.TRAINER);
 
     @BeforeEach
     void setUp() {
@@ -61,12 +62,13 @@ class TrainerControllerTest {
     @Test
     void createTrainer_returns201WithGeneratedCredentials() {
         TrainerDTO dto = new TrainerDTO("Ana", "Torres", "Yoga");
-        when(facade.createTrainer(dto)).thenReturn(new CreateUserResponseDTO("Ana.Torres", "abc"));
+        when(facade.createTrainer(dto)).thenReturn(new RegistrationResponse("Ana.Torres", "abc", "jwt", "Bearer", 1800));
 
-        ResponseEntity<CreateUserResponseDTO> response = controller.createTrainer(dto);
+        ResponseEntity<RegistrationResponse> response = controller.createTrainer(dto);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody().username()).isEqualTo("Ana.Torres");
+        assertThat(response.getBody().accessToken()).isEqualTo("jwt");
     }
 
     @Test
@@ -101,6 +103,7 @@ class TrainerControllerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().username()).isEqualTo("Ana.Torres");
+        assertThat(response.getBody().accessToken()).isEqualTo("jwt");
         assertThat(response.getBody().trainees()).isEmpty();
     }
 

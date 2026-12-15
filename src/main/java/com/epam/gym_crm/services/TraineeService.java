@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.epam.gym_crm.metrics.GymMetrics;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -48,6 +49,13 @@ public class TraineeService {
     @Autowired
     public void setMetrics(GymMetrics metrics) {
         this.metrics = metrics;
+    }
+
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    public void setPasswordEncoder(PasswordEncoder passwordEncoder) {
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Autowired
@@ -86,13 +94,14 @@ public class TraineeService {
 
         Trainee newTrainee = traineeMapper.dtoToTrainee(traineeDTO);
         newTrainee.setUsername(username);
-        newTrainee.setPassword(credentialsGenerator.generatePassword());
+        String rawPassword = credentialsGenerator.generatePassword();
+        newTrainee.setPassword(passwordEncoder.encode(rawPassword));
         newTrainee.setIsActive(true);
 
         newTrainee = traineeRepository.save(newTrainee);
         metrics.userRegistered("trainee");
         log.info("Trainee created with id={} and username={}", newTrainee.getId(), newTrainee.getUsername());
-        return new CreateUserResponseDTO(newTrainee.getUsername(), newTrainee.getPassword());
+        return new CreateUserResponseDTO(newTrainee.getUsername(), rawPassword);
     }
 
 
@@ -131,12 +140,12 @@ public class TraineeService {
                                   @NotBlank String newPassword) {
         Trainee trainee = findOrThrow(username);
 
-        if (!trainee.getPassword().equals(oldPassword)) {
+        if (!passwordEncoder.matches(oldPassword, trainee.getPassword())) {
             log.warn("Password change rejected for trainee {}: wrong current password", username);
             return false;
         }
 
-        trainee.setPassword(newPassword);
+        trainee.setPassword(passwordEncoder.encode(newPassword));
         log.info("Password changed for trainee {}", username);
         return true;
     }

@@ -1,8 +1,9 @@
 package com.epam.gym_crm.controllers;
 
 import com.epam.gym_crm.dtos.CreateTrainingRequest;
-import com.epam.gym_crm.dtos.Credentials;
 import com.epam.gym_crm.facade.GymFacade;
+import com.epam.gym_crm.security.CurrentUser;
+import com.epam.gym_crm.security.Role;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -25,7 +26,7 @@ class TrainingControllerTest {
     void createTraining_delegatesToFacadeAndReturns200() {
         TrainingController controller = new TrainingController();
         controller.setGymFacade(facade);
-        Credentials auth = new Credentials("Ana.Torres", "pw");
+        CurrentUser auth = new CurrentUser("Ana.Torres", Role.TRAINER);
         CreateTrainingRequest request =
                 new CreateTrainingRequest("John.Smith", "Ana.Torres", "Morning Yoga", LocalDate.of(2026, 12, 1), 60);
 

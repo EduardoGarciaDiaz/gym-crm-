@@ -28,8 +28,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ErrorResponse> handleAuthentication(AuthenticationException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .header(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"gym-crm\"")
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"gym-crm\"")
                 .body(error(HttpStatus.UNAUTHORIZED, ex.getMessage(), List.of()));
+    }
+
+    @ExceptionHandler(AccountLockedException.class)
+    public ResponseEntity<ErrorResponse> handleAccountLocked(AccountLockedException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(error(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), List.of()));
     }
 
     @ExceptionHandler(SecurityException.class)
